@@ -5,6 +5,7 @@ XES file locally), so parsing, caching and reloading run the production code.
 """
 
 import pandas as pd
+import pytest
 
 from skpm.event_logs.base import TUEventLog
 
@@ -35,9 +36,47 @@ class LocalXesLog(TUEventLog):
 
     url = ("local://no-network",)
     file_name = ("log.xes",)
+    downloads = 0
 
     def _download(self) -> None:
+        type(self).downloads += 1
         self.file_path[0].write_text(XES)
+
+
+@pytest.fixture(autouse=True)
+def reset_download_counter():
+    LocalXesLog.downloads = 0
+
+
+def _write_stale_cache(tmp_path):
+    """Replace the cache with an all-string frame, as older skpm wrote it."""
+    cache = tmp_path / "LocalXesLog" / "LocalXesLog.parquet"
+    pd.read_parquet(cache).astype(str).to_parquet(cache, index=False)
+
+
+def test_cache_is_reused_by_default(tmp_path):
+    LocalXesLog(cache_folder=tmp_path)
+    _write_stale_cache(tmp_path)
+
+    log = LocalXesLog(cache_folder=tmp_path)
+
+    assert LocalXesLog.downloads == 1
+    assert log.dataframe["Count"].dtype == object
+
+
+def test_force_download_replaces_the_cache(tmp_path):
+    LocalXesLog(cache_folder=tmp_path)
+    _write_stale_cache(tmp_path)
+
+    log = LocalXesLog(cache_folder=tmp_path, force_download=True)
+
+    assert LocalXesLog.downloads == 2
+    assert log.dataframe["Count"].dtype == "Int64"
+    # The rewritten cache serves the next, default load.
+    assert (
+        LocalXesLog(cache_folder=tmp_path).dataframe["Count"].dtype == "Int64"
+    )
+    assert LocalXesLog.downloads == 2
 
 
 def test_typed_columns_survive_the_parquet_cache(tmp_path):

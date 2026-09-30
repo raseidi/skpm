@@ -206,7 +206,13 @@ class TUEventLog(EventLog):
         automatically. The default cache is created on demand, parents
         included, so a machine that has never run skpm works out of the box.
     default_file_format : str, optional
-        Default file format for the event log (options: "parquet", "csv"; default is "parquet")
+        Default file format for the event log (options: "parquet", "csv"; default is "parquet").
+        Only parquet keeps the column types parsed from the XES file; a csv
+        cache is read back as strings.
+    force_download : bool, optional
+        Discard any cached copy of this log and download it again, rewriting
+        the cache (default is False). Use it to refresh a cache written by an
+        older skpm version.
     Attributes
     ----------
     url : Optional[str]
@@ -241,6 +247,7 @@ class TUEventLog(EventLog):
         self,
         cache_folder: Union[str, Path] = None,
         default_file_format: str = "parquet",
+        force_download: bool = False,
     ) -> None:
         self.default_file_format = self.file_formats.get(
             default_file_format, ".parquet"
@@ -261,9 +268,9 @@ class TUEventLog(EventLog):
             / Path(self.__class__.__name__)
         )
 
-        self._ensure_data_loaded()
+        self._ensure_data_loaded(force_download=force_download)
 
-    def _ensure_data_loaded(self) -> None:
+    def _ensure_data_loaded(self, force_download: bool = False) -> None:
         """Ensure data is downloaded and loaded."""
         if self._dataframe is not None:
             return
@@ -272,6 +279,13 @@ class TUEventLog(EventLog):
             self.default_file_format
         )
         cached_file = self.cache_folder / self.cached_file_name
+        if force_download:
+            # Leftover raw files would otherwise be parsed instead of fetched.
+            for stale in (
+                cached_file,
+                *(self.cache_folder / f for f in self.file_name),
+            ):
+                stale.unlink(missing_ok=True)
         if not cached_file.exists():
             # parents=True: on a fresh machine none of ~/skpm/event_logs
             # exists yet, and a user-supplied cache_folder may be nested.
