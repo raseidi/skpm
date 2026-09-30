@@ -90,3 +90,23 @@ def test_typed_columns_survive_the_parquet_cache(tmp_path):
     assert dtypes["case:Amount"] == "float64"
     assert dtypes["Count"] == "Int64"
     assert dtypes["Flag"] == "boolean"
+
+
+class LocalMultiGzLog(TUEventLog):
+    """A loader shipping two gzipped XES files, which extraction can't handle."""
+
+    url = ("local://a", "local://b")
+    file_name = ("a.xes.gz", "b.xes.gz")
+
+    def _download(self) -> None:
+        import gzip
+
+        for path in self.file_path:
+            with gzip.open(path, "wt") as fh:
+                fh.write(XES)
+        self._extract_gz()
+
+
+def test_extracting_several_gz_files_raises(tmp_path):
+    with pytest.raises(NotImplementedError, match="one .gz file"):
+        LocalMultiGzLog(cache_folder=tmp_path)

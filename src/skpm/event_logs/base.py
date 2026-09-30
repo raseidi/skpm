@@ -362,6 +362,14 @@ class TUEventLog(EventLog):
         """Extracts a gz archive to a specific folder."""
         import gzip
 
+        # The loop below rebinds self.file_path to the last extracted file,
+        # so a second archive would be silently dropped.
+        if len(self.file_path) > 1:
+            raise NotImplementedError(
+                f"{self.__class__.__name__} ships {len(self.file_path)} "
+                "gzipped files; extraction supports only one .gz file per log."
+            )
+
         for file_path in self.file_path:
             # self.file_path = a/b/c.xez.gz
             with gzip.open(file_path, "r") as r:
